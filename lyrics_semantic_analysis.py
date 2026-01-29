@@ -37,17 +37,10 @@ def load_processed_data(lyrics_dir='processed_lyrics'):
         df_list.append(df)
 
     combined_df = pd.concat(df_list, ignore_index=True)
-    original_count = len(combined_df)
 
-    # 중복 곡 제거 (Song_ID 기준)
-    if 'Song_ID' in combined_df.columns:
-        combined_df = combined_df.drop_duplicates(subset=['Song_ID'], keep='first')
-
-    dedup_count = len(combined_df)
-
-    print(f"✓ 총 {original_count:,}개 → 중복 제거 후 {dedup_count:,}개 곡")
+    print(f"✓ 총 {len(combined_df):,}개 로드")
     print(f"  - 연도 범위: {combined_df['Year'].min()} ~ {combined_df['Year'].max()}")
-    print(f"  - 제거된 중복: {original_count - dedup_count:,}개")
+    print(f"  (중복 제거는 시대별로 수행)")
 
     return combined_df
 
@@ -113,22 +106,34 @@ STOPWORDS = {
 # ============================================================
 
 def slice_by_era(df):
-    """데이터를 3개 시대로 분할"""
-    eras = {
-        'Era1 (1996-2005)': df[(df['Year'] >= 1996) & (df['Year'] <= 2005)],
-        'Era2 (2006-2015)': df[(df['Year'] >= 2006) & (df['Year'] <= 2015)],
-        'Era3 (2016-2025)': df[(df['Year'] >= 2016) & (df['Year'] <= 2025)],
-    }
+    """데이터를 3개 시대로 분할 (시대별 중복 제거)"""
+    era_ranges = [
+        ('Era1 (1996-2005)', 1996, 2005),
+        ('Era2 (2006-2015)', 2006, 2015),
+        ('Era3 (2016-2025)', 2016, 2025),
+    ]
 
-    print("\n✓ 시대별 데이터 분할:")
-    for name, data in eras.items():
-        print(f"  - {name}: {len(data):,}곡")
+    eras = {}
+    print("\n✓ 시대별 데이터 분할 (시대 내 중복 제거):")
+
+    for name, year_start, year_end in era_ranges:
+        era_df = df[(df['Year'] >= year_start) & (df['Year'] <= year_end)]
+        original = len(era_df)
+
+        # 시대 내에서 중복 곡 제거
+        if 'Song_ID' in era_df.columns:
+            era_df = era_df.drop_duplicates(subset=['Song_ID'], keep='first')
+
+        deduped = len(era_df)
+        removed = original - deduped
+        eras[name] = era_df
+        print(f"  - {name}: {original:,} → {deduped:,}곡 (중복 {removed:,}개 제거)")
 
     return eras
 
 
 def train_era_model(era_df, era_name, vector_size=100, window=4,
-                    min_count=5, min_doc_count=5):
+                    min_count=5, min_doc_count=7):
     """시대별 Word2Vec 모델 학습
     - min_count: 전체에서 최소 등장 횟수
     - min_doc_count: 최소 등장 곡 수
